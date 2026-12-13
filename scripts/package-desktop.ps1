@@ -22,25 +22,9 @@ Pop-Location
 $version = if ($env:BMCTOOL_VERSION) { $env:BMCTOOL_VERSION } else { "0.1.0" }
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 
-Write-Host "==> Embedding admin (UAC) manifest"
-$rsrc = Join-Path $env:USERPROFILE "go\bin\rsrc.exe"
-if (-not (Test-Path $rsrc)) {
-  $prevProxy = $env:GOPROXY
-  if (-not $env:GOPROXY -or $env:GOPROXY -eq "https://proxy.golang.org,direct") {
-    $env:GOPROXY = "https://goproxy.cn,direct"
-  }
-  go install github.com/akavel/rsrc@latest
-  if ($null -ne $prevProxy) { $env:GOPROXY = $prevProxy } else { Remove-Item Env:GOPROXY -ErrorAction SilentlyContinue }
-  if ($LASTEXITCODE -ne 0) {
-    Write-Warning "rsrc install failed; continuing with runtime UAC elevation only"
-  }
-}
-if (Test-Path $rsrc) {
-  & $rsrc -manifest "cmd/bmctool/bmctool.manifest" -o "cmd/bmctool/rsrc_windows_amd64.syso"
-  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-} else {
-  Write-Warning "rsrc.exe not found; exe will elevate via ShellExecute runas at startup"
-}
+Write-Host "==> Embedding UAC manifest + app icon (Wails taskbar ID 3)"
+& "$PSScriptRoot\embed-winres.ps1"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> Building portable desktop exe (Wails production tags, requireAdministrator)"
 # Wails REQUIRES -tags production (or use: wails build)
