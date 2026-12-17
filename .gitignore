@@ -1,0 +1,29 @@
+# Binaries
+/bmctool
+/bmctool.exe
+/bin/
+/build/
+/dist/
+/build/bin/
+
+# Data & local config
+/data/
+*.db
+*.db-journal
+
+# Frontend
+web/node_modules/
+web/dist/
+# Built UI is embedded from internal/webui/dist (keep committed or rebuild before go build)
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Go
+/vendor/
+*.test
+coverage.out

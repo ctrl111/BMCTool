@@ -1,0 +1,3 @@
+# BMCTool default config — API binds loopback only.
+listen: "127.0.0.1:8080"
+data_dir: "data"
