@@ -48,6 +48,7 @@ const nicsLoading = ref(false);
 const running = ref(false);
 const busy = ref(false);
 const leases = ref<Lease[]>([]);
+const selectedLeaseKeys = ref<string[]>([]);
 const reservations = ref<Reservation[]>([]);
 const logs = ref<LogEntry[]>([]);
 const logBoxRef = ref<HTMLElement | null>(null);
@@ -239,6 +240,21 @@ async function openLeaseWeb(ip: string) {
   }
 }
 
+const leaseRowSelection = computed(() => ({
+  selectedRowKeys: selectedLeaseKeys.value,
+  onChange: (keys: (string | number)[]) => {
+    selectedLeaseKeys.value = keys.map(String);
+  },
+  getCheckboxProps: (record: Lease) => ({
+    disabled: !(record.mac || "").trim(),
+  }),
+}));
+
+function pruneSelectedLeases() {
+  const alive = new Set(leases.value.map((l) => (l.mac || "").trim()).filter(Boolean));
+  selectedLeaseKeys.value = selectedLeaseKeys.value.filter((k) => alive.has(k));
+}
+
 async function onDeleteLease(record: Lease) {
   const mac = (record.mac || "").trim();
   const ip = (record.ip || "").trim();
@@ -260,9 +276,63 @@ async function onDeleteLease(record: Lease) {
   try {
     const s = await deleteLease(mac);
     applyStatus(s, { syncConfig: false });
+    selectedLeaseKeys.value = selectedLeaseKeys.value.filter((k) => k !== mac);
     message.success(`已清除 ${ip || mac}。重新上线请拔插网线，或扫描地址池`);
   } catch (e) {
     message.error(e instanceof Error ? e.message : String(e));
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onBatchDeleteLeases() {
+  const keys = selectedLeaseKeys.value.map((k) => k.trim()).filter(Boolean);
+  if (!keys.length) {
+    message.warning("请先勾选要清除的租约");
+    return;
+  }
+  const label =
+    keys.length <= 3
+      ? keys
+          .map((mac) => {
+            const hit = leases.value.find((l) => (l.mac || "").trim() === mac);
+            return hit?.ip || mac;
+          })
+          .join("、")
+      : `${keys.length} 条`;
+  if (
+    !window.confirm(
+      `一键清除已选 ${keys.length} 条租约记录（${label}）？\n\n` +
+        `这只删除工具里的记录，不会通知 BMC 释放 IP。\n` +
+        `BMC 仍可能继续使用原地址；要重新申请，请拔插网线或重启 BMC。\n` +
+        `若 BMC 其实还在线，也可点「扫描地址池」找回。`,
+    )
+  ) {
+    return;
+  }
+  busy.value = true;
+  let ok = 0;
+  let last: Awaited<ReturnType<typeof deleteLease>> | null = null;
+  const errors: string[] = [];
+  try {
+    for (const mac of keys) {
+      try {
+        last = await deleteLease(mac);
+        ok += 1;
+      } catch (e) {
+        errors.push(`${mac}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    if (last) applyStatus(last, { syncConfig: false });
+    else await refresh(false);
+    selectedLeaseKeys.value = [];
+    if (ok && !errors.length) {
+      message.success(`已清除 ${ok} 条。重新上线请拔插网线，或扫描地址池`);
+    } else if (ok) {
+      message.warning(`已清除 ${ok} 条，失败 ${errors.length} 条`);
+    } else {
+      message.error(errors[0] || "清除失败");
+    }
   } finally {
     busy.value = false;
   }
@@ -404,6 +474,7 @@ function applyStatus(
     syncPoolFromLocalIp(false);
   }
   leases.value = s.leases || [];
+  pruneSelectedLeases();
   reservations.value = s.reservations || [];
   // Keep chronological order: oldest at top, newest at bottom.
   logs.value = s.logs || [];
@@ -509,7 +580,6 @@ async function onToggle() {
 }
 
 async function onPing() {
-  syncLegacyFromChannels();
   if (!cfg.interfaceName) {
     message.warning("请先选择网卡");
     return;
@@ -566,7 +636,7 @@ onBeforeUnmount(() => {
           <h1>DHCP 服务</h1>
           <Tag :color="running ? 'success' : 'default'">{{ running ? "运行中" : "已停止" }}</Tag>
         </div>
-        <p>仅在所选以太网卡上提供 DHCP（Wi-Fi 可同时上网，不会给手机分配）</p>
+        <p>为本机直连 BMC 网口分配地址，便于带外访问与调试</p>
       </div>
       <div class="dhcp-head-actions">
         <Button
@@ -685,10 +755,23 @@ onBeforeUnmount(() => {
       <Card size="small" class="dhcp-card" style="margin-top: 12px">
         <template #title>租约列表</template>
         <template #extra>
-          <Button size="small" :loading="scanning" @click="onScanPool" title="扫描在线设备并校验租约连通性">
-            <template #icon><ReloadOutlined /></template>
-            扫描/校验
-          </Button>
+          <Space :size="8">
+            <Button
+              size="small"
+              danger
+              :disabled="busy || !selectedLeaseKeys.length"
+              :loading="busy && !!selectedLeaseKeys.length"
+              @click="onBatchDeleteLeases"
+              title="清除勾选的租约记录"
+            >
+              <template #icon><DeleteOutlined /></template>
+              一键删除{{ selectedLeaseKeys.length ? ` (${selectedLeaseKeys.length})` : "" }}
+            </Button>
+            <Button size="small" :loading="scanning" @click="onScanPool" title="扫描在线设备并校验租约连通性">
+              <template #icon><ReloadOutlined /></template>
+              扫描/校验
+            </Button>
+          </Space>
         </template>
         <Table
           size="small"
@@ -696,6 +779,7 @@ onBeforeUnmount(() => {
           :data-source="leases"
           :pagination="false"
           row-key="mac"
+          :row-selection="leaseRowSelection"
           :locale="{ emptyText: '暂无租约。正常分配后会出现在此；清除记录后需拔插网线才会重新申请，或点「扫描地址池」找回在线 BMC' }"
           :scroll="{ y: 180 }"
         >

@@ -33,7 +33,7 @@ const stats = [
       </div>
 
       <div class="home-tip">
-        从左侧进入「设备管理」开始管理 BMC；「Redfish 调试」可对单台设备发送原始 API。
+        从左侧进入「设备管理」开始管理 BMC；「硬件信息」采集资产，「Redfish 调试」验证原始接口。
       </div>
     </div>
   </div>

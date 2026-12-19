@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import AppHeader from "./components/AppHeader.vue";
 import AppSidebar from "./components/AppSidebar.vue";
 import ContentTabs from "./components/ContentTabs.vue";
 import HomeView from "./views/HomeView.vue";
 import DevicesView from "./views/DevicesView.vue";
 import RedfishView from "./views/RedfishView.vue";
+import IpmiView from "./views/IpmiView.vue";
+import InventoryView from "./views/InventoryView.vue";
 import DhcpView from "./views/DhcpView.vue";
 import DiscoveryView from "./views/DiscoveryView.vue";
+import SettingsView from "./views/SettingsView.vue";
 import PlaceholderView from "./views/PlaceholderView.vue";
 import { pageMeta } from "./nav";
+import { pendingPage } from "./navigation";
 
 const active = ref("devices");
 const tabs = ref<string[]>(["home", "devices"]);
@@ -30,6 +34,12 @@ function closeTab(key: string) {
     active.value = tabs.value[Math.max(0, idx - 1)] || "home";
   }
 }
+
+watch(pendingPage, (key) => {
+  if (!key) return;
+  openPage(key);
+  pendingPage.value = null;
+});
 </script>
 
 <template>
@@ -48,8 +58,11 @@ function closeTab(key: string) {
           <HomeView v-if="active === 'home'" />
           <DevicesView v-else-if="active === 'devices'" />
           <RedfishView v-else-if="active === 'redfish'" />
+          <IpmiView v-else-if="active === 'ipmi'" />
+          <InventoryView v-else-if="active === 'inventory'" />
           <DhcpView v-else-if="active === 'dhcp'" />
           <DiscoveryView v-else-if="active === 'discovery'" />
+          <SettingsView v-else-if="active === 'settings'" />
           <PlaceholderView v-else :title="meta.title" :desc="meta.desc" />
         </div>
       </div>

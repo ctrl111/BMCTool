@@ -17,6 +17,7 @@ export type Session = {
 export type Exchange = {
   method: string;
   url: string;
+  finalUrl?: string;
   requestHeaders: Record<string, string>;
   requestBody?: string;
   statusCode: number;
@@ -25,6 +26,124 @@ export type Exchange = {
   responseBody: string;
   durationMs: number;
   error?: string;
+  warning?: string;
+};
+
+export type Overview = {
+  redfishVersion?: string;
+  uuid?: string;
+  name?: string;
+  product?: string;
+  vendor?: string;
+  system?: {
+    id?: string;
+    name?: string;
+    model?: string;
+    manufacturer?: string;
+    serialNumber?: string;
+    powerState?: string;
+    biosVersion?: string;
+    statusHealth?: string;
+    path?: string;
+  };
+  chassis?: {
+    id?: string;
+    name?: string;
+    chassisType?: string;
+    manufacturer?: string;
+    model?: string;
+    serialNumber?: string;
+    statusHealth?: string;
+    path?: string;
+  };
+  manager?: {
+    id?: string;
+    name?: string;
+    managerType?: string;
+    firmwareVersion?: string;
+    model?: string;
+    statusHealth?: string;
+    ipv4?: string;
+    macAddress?: string;
+    path?: string;
+  };
+  warnings?: string[];
+};
+
+export type Inventory = {
+  systemPath?: string;
+  chassisPath?: string;
+  processors?: Array<{
+    id?: string;
+    name?: string;
+    manufacturer?: string;
+    model?: string;
+    serialNumber?: string;
+    partNumber?: string;
+    processorType?: string;
+    socket?: string;
+    totalCores?: number;
+    totalThreads?: number;
+    maxSpeedMHz?: number;
+    statusHealth?: string;
+    path?: string;
+  }>;
+  memoryModules?: Array<{
+    id?: string;
+    name?: string;
+    manufacturer?: string;
+    model?: string;
+    serialNumber?: string;
+    partNumber?: string;
+    capacityMiB?: number;
+    memoryDeviceType?: string;
+    operatingSpeedMhz?: number;
+    deviceLocator?: string;
+    statusHealth?: string;
+    path?: string;
+  }>;
+  memorySummary?: {
+    totalMiB?: number;
+    moduleCount?: number;
+  };
+  drives?: Array<{
+    id?: string;
+    name?: string;
+    manufacturer?: string;
+    model?: string;
+    serialNumber?: string;
+    partNumber?: string;
+    mediaType?: string;
+    protocol?: string;
+    capacityBytes?: number;
+    statusHealth?: string;
+    path?: string;
+  }>;
+  pcieDevices?: Array<{
+    id?: string;
+    name?: string;
+    manufacturer?: string;
+    model?: string;
+    serialNumber?: string;
+    partNumber?: string;
+    deviceClass?: string;
+    deviceType?: string;
+    firmwareVersion?: string;
+    statusHealth?: string;
+    path?: string;
+  }>;
+  networkAdapters?: Array<{
+    id?: string;
+    name?: string;
+    manufacturer?: string;
+    model?: string;
+    serialNumber?: string;
+    partNumber?: string;
+    macAddress?: string;
+    statusHealth?: string;
+    path?: string;
+  }>;
+  warnings?: string[];
 };
 
 async function parse<T>(res: Response): Promise<T> {
@@ -84,6 +203,16 @@ export async function debugRequest(
   return parse<Exchange>(res);
 }
 
+export async function fetchOverview(id: string): Promise<Overview> {
+  const res = await fetch(`/api/v1/redfish/sessions/${id}/overview`);
+  return parse<Overview>(res);
+}
+
+export async function fetchInventory(id: string): Promise<Inventory> {
+  const res = await fetch(`/api/v1/redfish/sessions/${id}/inventory`);
+  return parse<Inventory>(res);
+}
+
 export function prettyJSON(raw: string): string {
   if (!raw.trim()) return "";
   try {
@@ -91,4 +220,19 @@ export function prettyJSON(raw: string): string {
   } catch {
     return raw;
   }
+}
+
+/** Turn @odata.id (absolute or relative) into a Redfish request path. */
+export function normalizeODataPath(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "";
+  if (s.startsWith("http://") || s.startsWith("https://")) {
+    try {
+      const u = new URL(s);
+      return u.pathname + u.search;
+    } catch {
+      return s;
+    }
+  }
+  return s.startsWith("/") ? s : `/${s}`;
 }

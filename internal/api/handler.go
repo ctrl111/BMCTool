@@ -13,6 +13,7 @@ import (
 	"github.com/bmctool/bmctool/internal/config"
 	"github.com/bmctool/bmctool/internal/dhcp"
 	"github.com/bmctool/bmctool/internal/discovery"
+	"github.com/bmctool/bmctool/internal/ipmi"
 	"github.com/bmctool/bmctool/internal/redfish"
 )
 
@@ -20,11 +21,14 @@ import (
 // Suitable for Wails AssetServer.Handler and for mounting under ListenAndServe.
 func NewAPIHandler(cfg config.Config) http.Handler {
 	mgr := redfish.NewManager()
+	ipmiMgr := ipmi.NewManager()
 	dhcpSvc := dhcp.NewService(cfg.DataDir)
 	discoverySvc := discovery.NewService()
 	mux := http.NewServeMux()
 	registerDHCPRoutes(mux, dhcpSvc)
 	registerDiscoveryRoutes(mux, discoverySvc)
+	registerSettingsRoutes(mux, cfg)
+	registerIPMIRoutes(mux, ipmiMgr)
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -127,6 +131,38 @@ func NewAPIHandler(cfg config.Config) http.Handler {
 			return
 		}
 		writeErr(w, http.StatusBadGateway, err)
+	})
+	mux.HandleFunc("GET /api/v1/redfish/sessions/{id}/overview", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		sess, err := mgr.Get(id)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		ov, err := sess.Client().FetchOverview(ctx)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, ov)
+	})
+	mux.HandleFunc("GET /api/v1/redfish/sessions/{id}/inventory", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		sess, err := mgr.Get(id)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+		defer cancel()
+		inv, err := sess.Client().FetchInventory(ctx)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, inv)
 	})
 
 	return mux

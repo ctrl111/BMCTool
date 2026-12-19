@@ -48,7 +48,7 @@ func (m *Manager) Open(ctx context.Context, opt ConnectOptions) (*Session, error
 		ID:        id,
 		BaseURL:   client.BaseURL(),
 		Username:  opt.Username,
-		Auth:      opt.Auth,
+		Auth:      client.Auth(), // may differ from opt after Basic→Session fallback
 		Insecure:  opt.InsecureSkipVerify,
 		CreatedAt: time.Now().UTC(),
 		Root:      root,
